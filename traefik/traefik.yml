@@ -11,6 +11,12 @@ providers:
     filename: /etc/traefik/dynamic.yml
     watch: true
 
+experimental:
+  plugins:
+    jwt-claims:
+      moduleName: "github.com/traefik-plugins/jwt-claims"
+      version: "v0.1.0"
+
 accessLog:
   filePath: "/var/log/traefik/access.log"
   format: json

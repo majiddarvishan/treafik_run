@@ -26,6 +26,7 @@ http:
       priority: 100
       middlewares:
         - security-headers
+        - extract-jwt-claims
         - rate-limit-api
 
     backend-users:
@@ -36,9 +37,19 @@ http:
       priority: 100
       middlewares:
         - security-headers
+        - extract-jwt-claims
         - rate-limit-api
 
   middlewares:
+    extract-jwt-claims:
+      plugin:
+        jwt-claims:
+          claims:
+            - name: "sub"
+              header: "X-Auth-Sub"
+            - name: "preferred_username"
+              header: "X-Auth-User"
+
     security-headers:
       headers:
         frameDeny: true

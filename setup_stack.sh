@@ -150,6 +150,12 @@ providers:
     filename: /etc/traefik/dynamic.yml
     watch: true
 
+experimental:
+  plugins:
+    jwt-claims:
+      moduleName: "github.com/traefik-plugins/jwt-claims"
+      version: "v0.1.0"
+
 accessLog:
   filePath: "/var/log/traefik/access.log"
   format: json
@@ -191,6 +197,7 @@ http:
       priority: 100
       middlewares:
         - security-headers
+        - extract-jwt-claims
         - rate-limit-api
 
     backend-users:
@@ -201,9 +208,19 @@ http:
       priority: 100
       middlewares:
         - security-headers
+        - extract-jwt-claims
         - rate-limit-api
 
   middlewares:
+    extract-jwt-claims:
+      plugin:
+        jwt-claims:
+          claims:
+            - name: "sub"
+              header: "X-Auth-Sub"
+            - name: "preferred_username"
+              header: "X-Auth-User"
+
     security-headers:
       headers:
         frameDeny: true
@@ -499,4 +516,4 @@ cat <<'EOF' > grafana/provisioning/dashboards/audit-traefik-keycloak.json
 }
 EOF
 
-echo "All files generated successfully."
+echo "All files (including jwt-claims plugin config) generated successfully."
