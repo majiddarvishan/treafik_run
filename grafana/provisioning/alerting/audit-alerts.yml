@@ -1,0 +1,121 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: audit-security-alerts
+    folder: Audit
+    interval: 1m
+    rules:
+      - uid: alert-keycloak-login-errors
+        title: High Keycloak Login Errors
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Alerting
+        annotations:
+          summary: "تعداد خطاهای ورود در Keycloak از حد مجاز فراتر رفت"
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              expr: 'sum(count_over_time({job="filelog/keycloak"} |~ "(?i)LOGIN_ERROR" [5m]))'
+              queryType: range
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
+              refId: C
+
+      - uid: alert-traefik-auth-failures
+        title: High Traefik 401/403 Responses
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Alerting
+        annotations:
+          summary: "افزایش درخواست‌های غیرمجاز (401/403) در Traefik"
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              expr: 'sum(count_over_time({job="filelog/traefik", status=~"401|403"} [5m]))'
+              queryType: range
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [10]
+              refId: C
+
+      - uid: alert-traefik-delete-actions
+        title: Sensitive DELETE Request Detected
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Alerting
+        annotations:
+          summary: "درخواست DELETE روی مسیرهای API ثبت شد"
+        labels:
+          severity: info
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              expr: 'sum(count_over_time({job="filelog/traefik", method="DELETE"} | json | RequestPath=~"/api/.*" [5m]))'
+              queryType: range
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+              refId: C

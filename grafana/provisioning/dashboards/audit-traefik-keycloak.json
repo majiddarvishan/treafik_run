@@ -3,20 +3,17 @@
   "uid": "audit-traefik-keycloak",
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "refresh": "10s",
   "tags": ["audit", "traefik", "keycloak", "loki"],
   "templating": {
     "list": [
       {
         "name": "search",
-        "label": "جستجو (Text / Regex)",
+        "label": "جستجو (User / Sub / Regex)",
         "type": "textbox",
         "query": "",
-        "current": {
-          "text": "",
-          "value": ""
-        },
+        "current": { "text": "", "value": "" },
         "hide": 0
       },
       {
@@ -24,10 +21,7 @@
         "label": "Traefik Status",
         "type": "custom",
         "query": "All : .*, 200 : 200, 401 : 401, 403 : 403, 404 : 404, 500 : 500",
-        "current": {
-          "text": "All",
-          "value": ".*"
-        },
+        "current": { "text": "All", "value": ".*" },
         "hide": 0
       },
       {
@@ -35,10 +29,7 @@
         "label": "Traefik Method",
         "type": "custom",
         "query": "All : .*, GET : GET, POST : POST, PUT : PUT, PATCH : PATCH, DELETE : DELETE",
-        "current": {
-          "text": "All",
-          "value": ".*"
-        },
+        "current": { "text": "All", "value": ".*" },
         "hide": 0
       }
     ]
@@ -48,7 +39,7 @@
       "id": 1,
       "title": "Traefik Requests by Status",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 0 },
       "datasource": { "type": "loki", "uid": "loki" },
       "targets": [
         {
@@ -62,7 +53,7 @@
       "id": 2,
       "title": "Keycloak Auth & Admin Events Rate",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 0 },
       "datasource": { "type": "loki", "uid": "loki" },
       "targets": [
         {
@@ -73,10 +64,10 @@
       ]
     },
     {
-      "id": 3,
-      "title": "Traefik Access Logs (JSON)",
+      "id": 5,
+      "title": "Unified Audit Timeline (Keycloak + Traefik Correlation)",
       "type": "logs",
-      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 8 },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 7 },
       "datasource": { "type": "loki", "uid": "loki" },
       "options": {
         "showTime": true,
@@ -87,7 +78,26 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{job=\"filelog/traefik\", status=~\"$status\", method=~\"$traefik_method\"} | json |~ \"$search\""
+          "expr": "{job=~\"filelog/(traefik|keycloak)\"} | json | line_format \"[{{.job}}] {{if eq .job \\\"filelog/traefik\\\"}}user={{or .request_X_Auth_User .request_header_X_Auth_User \\\"anon\\\"}} | sub={{or .request_X_Auth_Sub .request_header_X_Auth_Sub \\\"-\\\"}} | {{.RequestMethod}} {{.RequestPath}} -> {{.DownstreamStatus}}{{else}}{{.message}}{{end}}\" |~ \"$search\""
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Traefik Formatted User Access Logs",
+      "type": "logs",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{job=\"filelog/traefik\", status=~\"$status\", method=~\"$traefik_method\"} | json | line_format \"user={{or .request_X_Auth_User .request_header_X_Auth_User \\\"anonymous\\\"}} | sub={{or .request_X_Auth_Sub .request_header_X_Auth_Sub \\\"-\\\"}} | {{.RequestMethod}} {{.RequestPath}} -> {{.DownstreamStatus}}\" |~ \"$search\""
         }
       ]
     },
@@ -95,11 +105,11 @@
       "id": 4,
       "title": "Keycloak Login & Admin Events",
       "type": "logs",
-      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 8 },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 16 },
       "datasource": { "type": "loki", "uid": "loki" },
       "options": {
         "showTime": true,
-        "showLabels": true,
+        "showLabels": false,
         "wrapLogMessage": true,
         "enableLogDetails": true
       },

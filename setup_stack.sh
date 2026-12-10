@@ -6,7 +6,8 @@ mkdir -p \
   otel \
   loki \
   grafana/provisioning/datasources \
-  grafana/provisioning/dashboards
+  grafana/provisioning/dashboards \
+  grafana/provisioning/alerting
 
 cat <<'EOF' > docker-compose.yml
 services:
@@ -119,6 +120,7 @@ services:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/provisioning/alerting:/etc/grafana/provisioning/alerting:ro
     networks:
       - app_net
     depends_on:
@@ -399,26 +401,147 @@ providers:
       path: /etc/grafana/provisioning/dashboards
 EOF
 
+cat <<'EOF' > grafana/provisioning/alerting/audit-alerts.yml
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: audit-security-alerts
+    folder: Audit
+    interval: 1m
+    rules:
+      - uid: alert-keycloak-login-errors
+        title: High Keycloak Login Errors
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Alerting
+        annotations:
+          summary: "تعداد خطاهای ورود در Keycloak از حد مجاز فراتر رفت"
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              expr: 'sum(count_over_time({job="filelog/keycloak"} |~ "(?i)LOGIN_ERROR" [5m]))'
+              queryType: range
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
+              refId: C
+
+      - uid: alert-traefik-auth-failures
+        title: High Traefik 401/403 Responses
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Alerting
+        annotations:
+          summary: "افزایش درخواست‌های غیرمجاز (401/403) در Traefik"
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              expr: 'sum(count_over_time({job="filelog/traefik", status=~"401|403"} [5m]))'
+              queryType: range
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [10]
+              refId: C
+
+      - uid: alert-traefik-delete-actions
+        title: Sensitive DELETE Request Detected
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Alerting
+        annotations:
+          summary: "درخواست DELETE روی مسیرهای API ثبت شد"
+        labels:
+          severity: info
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              expr: 'sum(count_over_time({job="filelog/traefik", method="DELETE"} | json | RequestPath=~"/api/.*" [5m]))'
+              queryType: range
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+              refId: C
+EOF
+
 cat <<'EOF' > grafana/provisioning/dashboards/audit-traefik-keycloak.json
 {
   "title": "Audit Trail - Traefik & Keycloak",
   "uid": "audit-traefik-keycloak",
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "refresh": "10s",
   "tags": ["audit", "traefik", "keycloak", "loki"],
   "templating": {
     "list": [
       {
         "name": "search",
-        "label": "جستجو (Text / Regex)",
+        "label": "جستجو (User / Sub / Regex)",
         "type": "textbox",
         "query": "",
-        "current": {
-          "text": "",
-          "value": ""
-        },
+        "current": { "text": "", "value": "" },
         "hide": 0
       },
       {
@@ -426,10 +549,7 @@ cat <<'EOF' > grafana/provisioning/dashboards/audit-traefik-keycloak.json
         "label": "Traefik Status",
         "type": "custom",
         "query": "All : .*, 200 : 200, 401 : 401, 403 : 403, 404 : 404, 500 : 500",
-        "current": {
-          "text": "All",
-          "value": ".*"
-        },
+        "current": { "text": "All", "value": ".*" },
         "hide": 0
       },
       {
@@ -437,10 +557,7 @@ cat <<'EOF' > grafana/provisioning/dashboards/audit-traefik-keycloak.json
         "label": "Traefik Method",
         "type": "custom",
         "query": "All : .*, GET : GET, POST : POST, PUT : PUT, PATCH : PATCH, DELETE : DELETE",
-        "current": {
-          "text": "All",
-          "value": ".*"
-        },
+        "current": { "text": "All", "value": ".*" },
         "hide": 0
       }
     ]
@@ -450,7 +567,7 @@ cat <<'EOF' > grafana/provisioning/dashboards/audit-traefik-keycloak.json
       "id": 1,
       "title": "Traefik Requests by Status",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 0 },
       "datasource": { "type": "loki", "uid": "loki" },
       "targets": [
         {
@@ -464,7 +581,7 @@ cat <<'EOF' > grafana/provisioning/dashboards/audit-traefik-keycloak.json
       "id": 2,
       "title": "Keycloak Auth & Admin Events Rate",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 0 },
       "datasource": { "type": "loki", "uid": "loki" },
       "targets": [
         {
@@ -475,10 +592,10 @@ cat <<'EOF' > grafana/provisioning/dashboards/audit-traefik-keycloak.json
       ]
     },
     {
-      "id": 3,
-      "title": "Traefik Access Logs (JSON)",
+      "id": 5,
+      "title": "Unified Audit Timeline (Keycloak + Traefik Correlation)",
       "type": "logs",
-      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 8 },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 7 },
       "datasource": { "type": "loki", "uid": "loki" },
       "options": {
         "showTime": true,
@@ -489,7 +606,26 @@ cat <<'EOF' > grafana/provisioning/dashboards/audit-traefik-keycloak.json
       "targets": [
         {
           "refId": "A",
-          "expr": "{job=\"filelog/traefik\", status=~\"$status\", method=~\"$traefik_method\"} | json |~ \"$search\""
+          "expr": "{job=~\"filelog/(traefik|keycloak)\"} | json | line_format \"[{{.job}}] {{if eq .job \\\"filelog/traefik\\\"}}user={{or .request_X_Auth_User .request_header_X_Auth_User \\\"anon\\\"}} | sub={{or .request_X_Auth_Sub .request_header_X_Auth_Sub \\\"-\\\"}} | {{.RequestMethod}} {{.RequestPath}} -> {{.DownstreamStatus}}{{else}}{{.message}}{{end}}\" |~ \"$search\""
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Traefik Formatted User Access Logs",
+      "type": "logs",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{job=\"filelog/traefik\", status=~\"$status\", method=~\"$traefik_method\"} | json | line_format \"user={{or .request_X_Auth_User .request_header_X_Auth_User \\\"anonymous\\\"}} | sub={{or .request_X_Auth_Sub .request_header_X_Auth_Sub \\\"-\\\"}} | {{.RequestMethod}} {{.RequestPath}} -> {{.DownstreamStatus}}\" |~ \"$search\""
         }
       ]
     },
@@ -497,11 +633,11 @@ cat <<'EOF' > grafana/provisioning/dashboards/audit-traefik-keycloak.json
       "id": 4,
       "title": "Keycloak Login & Admin Events",
       "type": "logs",
-      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 8 },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 16 },
       "datasource": { "type": "loki", "uid": "loki" },
       "options": {
         "showTime": true,
-        "showLabels": true,
+        "showLabels": false,
         "wrapLogMessage": true,
         "enableLogDetails": true
       },
@@ -516,4 +652,4 @@ cat <<'EOF' > grafana/provisioning/dashboards/audit-traefik-keycloak.json
 }
 EOF
 
-echo "All files (including jwt-claims plugin config) generated successfully."
+echo "All stack, dashboard, and alerting files generated successfully."
