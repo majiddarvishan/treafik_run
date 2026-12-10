@@ -1,0 +1,125 @@
+services:
+  traefik:
+    image: traefik:v3.2
+    container_name: traefik
+    restart: unless-stopped
+    command:
+      - "--configFile=/etc/traefik/traefik.yml"
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
+      - traefik_logs:/var/log/traefik
+    networks:
+      - app_net
+    depends_on:
+      - keycloak
+      - frontend
+      - orders-api
+      - users-api
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: keycloak
+    restart: unless-stopped
+    command:
+      - start-dev
+      - --http-relative-path=/auth
+      - --log-format=json
+      - --log-file=/var/log/keycloak/keycloak.log
+      - --event-metrics-user-enabled=true
+      - --event-metrics-admin-enabled=true
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: change_me_admin_pass
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_ENABLED: "true"
+    ports:
+      - "8180:8080"
+    volumes:
+      - keycloak_logs:/var/log/keycloak
+    networks:
+      - app_net
+
+  frontend:
+    image: nginx:alpine
+    container_name: frontend
+    restart: unless-stopped
+    networks:
+      - app_net
+
+  orders-api:
+    image: hashicorp/http-echo:0.2.3
+    container_name: orders-api
+    restart: unless-stopped
+    command: ["-listen=:8081", "-text={\"service\":\"orders-api\",\"status\":\"ok\"}"]
+    networks:
+      - app_net
+
+  users-api:
+    image: hashicorp/http-echo:0.2.3
+    container_name: users-api
+    restart: unless-stopped
+    command: ["-listen=:8082", "-text={\"service\":\"users-api\",\"status\":\"ok\"}"]
+    networks:
+      - app_net
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    container_name: otel-collector
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./otel/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+      - traefik_logs:/var/log/traefik:ro
+      - keycloak_logs:/var/log/keycloak:ro
+      - otel_data:/var/lib/otelcol
+    networks:
+      - app_net
+    depends_on:
+      - loki
+
+  loki:
+    image: grafana/loki:3.2.1
+    container_name: loki
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./loki/loki-config.yaml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+    networks:
+      - app_net
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: change_me_grafana_pass
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+    networks:
+      - app_net
+    depends_on:
+      - loki
+
+volumes:
+  traefik_logs:
+  keycloak_logs:
+  otel_data:
+  loki_data:
+  grafana_data:
+
+networks:
+  app_net:
+    driver: bridge
