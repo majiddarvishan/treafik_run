@@ -1,0 +1,100 @@
+<mxfile host="app.diagrams.net" agent="Mozilla/5.0" version="24.7.17">
+  <diagram id="audit-stack-arch" name="Audit & Observability Architecture">
+    <mxGraphModel dx="1420" dy="820" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="950" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Client -->
+        <mxCell id="client" value="Client / Browser / API Consumer&#xa;(HTTP :80 localhost)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="210" width="200" height="70" as="geometry" />
+        </mxCell>
+
+        <!-- Traefik -->
+        <mxCell id="traefik" value="Traefik Edge Proxy (v3.2)&#xa;• Routers: /, /auth, /api/orders, /api/users&#xa;• jwt-claims -&gt; X-Auth-Sub, X-Auth-User&#xa;• JSON Access Log + Rate Limit" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="310" y="170" width="270" height="150" as="geometry" />
+        </mxCell>
+
+        <!-- Keycloak -->
+        <mxCell id="keycloak" value="Keycloak (26.0, /auth)&#xa;• Auth &amp; Token Issuer&#xa;• JSON Log + User/Admin Events" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="660" y="60" width="240" height="100" as="geometry" />
+        </mxCell>
+
+        <!-- Frontend -->
+        <mxCell id="frontend" value="frontend (nginx)&#xa;Path: /" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="660" y="190" width="240" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- Orders API -->
+        <mxCell id="orders" value="orders-api&#xa;Path: /api/orders (receives X-Auth-* headers)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="660" y="265" width="240" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- Users API -->
+        <mxCell id="users" value="users-api&#xa;Path: /api/users (receives X-Auth-* headers)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="660" y="340" width="240" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- Volume Traefik Logs -->
+        <mxCell id="vol_traefik" value="Volume: traefik_logs&#xa;/var/log/traefik/access.log" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="335" y="450" width="220" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- Volume Keycloak Logs -->
+        <mxCell id="vol_kc" value="Volume: keycloak_logs&#xa;/var/log/keycloak/keycloak.log" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="670" y="450" width="220" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- OTel Collector -->
+        <mxCell id="otel" value="OTel Collector Contrib&#xa;• filelog/traefik &amp; filelog/keycloak&#xa;• json_parser + filter/keycloak_events&#xa;• memory_limiter + batch -&gt; Loki" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="450" y="610" width="320" height="125" as="geometry" />
+        </mxCell>
+
+        <!-- Loki -->
+        <mxCell id="loki" value="Grafana Loki (:3100)&#xa;• TSDB / Filesystem Storage&#xa;• Labels: job, method, status, source" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="850" y="620" width="240" height="105" as="geometry" />
+        </mxCell>
+
+        <!-- Grafana -->
+        <mxCell id="grafana" value="Grafana (:3000)&#xa;• Provisioned Loki Datasource&#xa;• Audit Dashboard ($search, $status, $traefik_method)&#xa;• Unified Timeline &amp; Alerting Rules" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="1160" y="605" width="340" height="135" as="geometry" />
+        </mxCell>
+
+        <!-- Edges -->
+        <mxCell id="e1" edge="1" source="client" target="traefik" parent="1" style="endArrow=classic;html=1;rounded=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="/auth" edge="1" source="traefik" target="keycloak" parent="1" style="endArrow=classic;html=1;rounded=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="/" edge="1" source="traefik" target="frontend" parent="1" style="endArrow=classic;html=1;rounded=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="/api/orders" edge="1" source="traefik" target="orders" parent="1" style="endArrow=classic;html=1;rounded=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="/api/users" edge="1" source="traefik" target="users" parent="1" style="endArrow=classic;html=1;rounded=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="writes JSON log" edge="1" source="traefik" target="vol_traefik" parent="1" style="endArrow=classic;html=1;dashed=1;rounded=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="writes JSON log" edge="1" source="keycloak" target="vol_kc" parent="1" style="endArrow=classic;html=1;dashed=1;rounded=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" edge="1" source="vol_traefik" target="otel" parent="1" style="endArrow=classic;html=1;dashed=1;rounded=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" edge="1" source="vol_kc" target="otel" parent="1" style="endArrow=classic;html=1;dashed=1;rounded=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" value="push logs" edge="1" source="otel" target="loki" parent="1" style="endArrow=classic;html=1;rounded=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" value="LogQL / Alerts" edge="1" source="grafana" target="loki" parent="1" style="endArrow=classic;html=1;rounded=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
